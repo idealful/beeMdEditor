@@ -9,7 +9,7 @@ import {
   openSearchPanel,
   searchKeymap,
 } from "@codemirror/search";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Text } from "@codemirror/state";
 import {
   crosshairCursor,
   drawSelection,
@@ -30,6 +30,8 @@ export type SearchKind = "find" | "replace" | "gotoLine";
 export interface EditorHandle {
   /** 줄(0부터, 소수 가능)이 맨 위에 오게 한다. */
   scrollToLine(line: number): void;
+  /** 편집기를 숨겼다 보이거나 너비를 바꾼 뒤에, 포커스를 주고 줄(0부터)이 맨 위에 오게 한다. */
+  showLine(line: number): void;
   canScroll(): boolean;
   /** 글꼴이나 크기가 바뀐 뒤 줄 높이를 다시 잰다. */
   remeasure(): void;
@@ -122,6 +124,17 @@ export function MarkdownEditor({ initialText, ref, ...callbacks }: MarkdownEdito
       const block = editor.lineBlockAt(editor.state.doc.line(index + 1).from);
       editor.scrollDOM.scrollTop = block.top + (line - index) * block.height;
     },
+    showLine(line) {
+      const editor = view.current!;
+      editor.focus();
+      // 줄 높이가 달라져서 픽셀로는 맞출 수 없다. 글자 위치로 맡기면 편집기가 높이를 다시 재며 맞춘다.
+      const pos = offsetOfLine(editor.state.doc, line);
+      const scroll = () =>
+        editor.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: 0 }) });
+      scroll();
+      // 처음 가 보는 곳은 이때 줄 높이를 재느라 조금 어긋난다. 다 잰 뒤에 한 번 더 맞춘다.
+      requestAnimationFrame(scroll);
+    },
     canScroll() {
       const { scrollHeight, clientHeight } = view.current!.scrollDOM;
       return scrollHeight > clientHeight;
@@ -145,6 +158,13 @@ export function MarkdownEditor({ initialText, ref, ...callbacks }: MarkdownEdito
   }));
 
   return <div ref={host} className="editor" />;
+}
+
+function offsetOfLine(doc: Text, line: number): number {
+  const index = Math.floor(line);
+  if (index >= doc.lines) return doc.length;
+  const { from, length } = doc.line(index + 1);
+  return from + Math.floor((line - index) * length);
 }
 
 function topLine(editor: EditorView): number {

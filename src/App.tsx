@@ -9,10 +9,11 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { AboutDialog } from "./AboutDialog";
 import "./App.css";
 import { hasSafeContextMenu } from "./contextMenu";
-import { MarkdownEditor, type EditorHandle } from "./editor/MarkdownEditor";
+import { MarkdownEditor, type EditorHandle, type SearchKind } from "./editor/MarkdownEditor";
 import { saveEditorStyle, styleVariables, useEditorStyle } from "./editor/editorStyle";
 import { StyleDialog } from "./editor/StyleDialog";
 import { newWindow } from "./file/fileActions";
@@ -27,6 +28,7 @@ import { renderMarkdown } from "./preview/renderMarkdown";
 import { shortcutAction, type AppAction } from "./shortcuts";
 import { StatusBar } from "./StatusBar";
 import { toggleTheme, useIsDark } from "./theme";
+import { loadViewMode, saveViewMode, type ViewMode } from "./viewMode";
 
 const RENDER_DELAY_MS = 100;
 
@@ -36,31 +38,53 @@ export default function App() {
   const html = useRenderedHtml(doc.text, baseDir);
   const [cursorOffset, setCursorOffset] = useState(0);
   const [split, setSplit] = useState(50);
+  const [view, setView] = useState(loadViewMode);
   const dark = useIsDark();
   const style = useEditorStyle();
   const [dialog, setDialog] = useState<"style" | "about" | null>(null);
 
   const editor = useRef<EditorHandle>(null);
   const preview = useRef<PreviewHandle>(null);
-  const editorTopLine = useRef(0);
+  /** 화면 맨 위에 보이는 원본의 줄. 보기를 바꿔도 이 줄을 계속 보여준다. */
+  const topLine = useRef(0);
   /** 사용자가 마지막으로 만진 쪽. 이쪽 스크롤만 반대쪽을 움직여서, 서로 밀고 당기지 않는다. */
   const scrollSource = useRef<"editor" | "preview">("editor");
 
   useLayoutEffect(() => {
     setCursorOffset(0);
-    editorTopLine.current = 0;
+    topLine.current = 0;
     scrollSource.current = "editor";
   }, [loadId]);
 
   // 글을 고쳐 미리보기 높이가 달라져도 편집 중인 위치를 계속 보여준다.
   useLayoutEffect(() => {
     // 원본이 짧아 스크롤이 없으면 기준이 없다. 그때는 보던 자리를 그대로 둔다.
-    if (scrollSource.current === "editor" && editor.current?.canScroll()) {
-      preview.current?.scrollToLine(editorTopLine.current);
+    const hasSource = view === "preview" || editor.current?.canScroll();
+    if (scrollSource.current === "editor" && hasSource) {
+      preview.current?.scrollToLine(topLine.current);
     }
   }, [html]);
 
+  // 숨겼던 쪽은 스크롤을 따라오지 못했으므로, 다시 보일 때 자리를 맞춘다.
+  useLayoutEffect(() => {
+    const line = topLine.current;
+    if (view !== "editor") preview.current?.scrollToLine(line);
+    if (view === "preview") preview.current?.focus();
+    else editor.current?.showLine(line);
+  }, [view]);
+
   useLayoutEffect(() => editor.current?.remeasure(), [style]);
+
+  function changeView(next: ViewMode) {
+    saveViewMode(next);
+    setView(next);
+  }
+
+  function runSearch(kind: SearchKind) {
+    // 편집기가 숨어 있으면 찾기 창을 열 수 없다.
+    if (view === "preview") flushSync(() => changeView("both"));
+    editor.current?.runSearch(kind);
+  }
 
   const actions: Record<AppAction, () => void> = {
     newWindow: () => void newWindow(tauriDeps),
@@ -68,9 +92,12 @@ export default function App() {
     save: () => void session.save(),
     saveAs: () => void session.save({ saveAs: true }),
     close: () => void getCurrentWindow().close(),
-    find: () => editor.current?.runSearch("find"),
-    replace: () => editor.current?.runSearch("replace"),
-    gotoLine: () => editor.current?.runSearch("gotoLine"),
+    find: () => runSearch("find"),
+    replace: () => runSearch("replace"),
+    gotoLine: () => runSearch("gotoLine"),
+    viewBoth: () => changeView("both"),
+    viewEditor: () => changeView("editor"),
+    viewPreview: () => changeView("preview"),
     style: () => setDialog("style"),
     about: () => setDialog("about"),
   };
@@ -103,14 +130,16 @@ export default function App() {
     <div className="app">
       <MenuBar
         dark={dark}
+        view={view}
         onAction={(action) => actions[action]()}
         onToggleTheme={() => void toggleTheme(dark)}
       />
 
-      <div className="panes" style={{ "--split": `${split}%` } as CSSProperties}>
+      <div className={`panes view-${view}`} style={{ "--split": `${split}%` } as CSSProperties}>
         <section
           className="pane"
           aria-label="원본"
+          hidden={view === "preview"}
           style={styleVariables(style, dark)}
           {...markScrollSource("editor")}
         >
@@ -121,17 +150,23 @@ export default function App() {
             onChange={(text) => session.edit(text)}
             onCursorChange={setCursorOffset}
             onTopLineChange={(line) => {
-              editorTopLine.current = line;
+              topLine.current = line;
               if (scrollSource.current === "editor") preview.current?.scrollToLine(line);
             }}
           />
         </section>
         <div
           className="divider"
+          hidden={view !== "both"}
           onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
           onPointerMove={dragDivider}
         />
-        <section className="pane" aria-label="미리보기" {...markScrollSource("preview")}>
+        <section
+          className="pane"
+          aria-label="미리보기"
+          hidden={view === "editor"}
+          {...markScrollSource("preview")}
+        >
           <Preview
             ref={preview}
             html={html}
@@ -139,7 +174,9 @@ export default function App() {
             baseDir={baseDir}
             onLink={followLink}
             onTopLineChange={(line) => {
-              if (scrollSource.current === "preview") editor.current?.scrollToLine(line);
+              if (scrollSource.current !== "preview") return;
+              topLine.current = line;
+              editor.current?.scrollToLine(line);
             }}
           />
         </section>

@@ -7,6 +7,7 @@ import "./preview.css";
 export interface PreviewHandle {
   /** 원본의 줄(0부터, 소수 가능)이 맨 위에 오게 한다. Infinity면 맨 아래로. */
   scrollToLine(line: number): void;
+  focus(): void;
 }
 
 interface PreviewProps {
@@ -26,6 +27,9 @@ export function Preview({ html, lineCount, baseDir, onLink, onTopLineChange, ref
     scrollToLine(line) {
       const el = container.current!;
       el.scrollTop = previewTopForLine(line, collectAnchors(el, lineCount));
+    },
+    focus() {
+      container.current!.focus({ preventScroll: true });
     },
   }));
 

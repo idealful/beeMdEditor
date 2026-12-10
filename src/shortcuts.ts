@@ -7,6 +7,9 @@ export type AppAction =
   | "find"
   | "replace"
   | "gotoLine"
+  | "viewBoth"
+  | "viewEditor"
+  | "viewPreview"
   | "style"
   | "about";
 
@@ -18,6 +21,9 @@ const ctrlActions = new Map<string, AppAction>([
   ["KeyF", "find"],
   ["KeyH", "replace"],
   ["KeyG", "gotoLine"],
+  ["Digit1", "viewBoth"],
+  ["Digit2", "viewEditor"],
+  ["Digit3", "viewPreview"],
 ]);
 
 /**

@@ -15,6 +15,9 @@ describe("shortcutAction", () => {
     ["KeyF", "find"],
     ["KeyH", "replace"],
     ["KeyG", "gotoLine"],
+    ["Digit1", "viewBoth"],
+    ["Digit2", "viewEditor"],
+    ["Digit3", "viewPreview"],
   ])("Ctrl+%s → %s", (code, action) => {
     expect(press(code, { ctrlKey: true })).toBe(action);
   });

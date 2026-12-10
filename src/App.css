@@ -121,6 +121,12 @@ body {
   white-space: nowrap;
 }
 
+.menu-list [aria-checked="true"]::before {
+  position: absolute;
+  left: 6px;
+  content: "✓";
+}
+
 .menu-list .starts-group {
   margin-top: 9px;
 }
@@ -140,6 +146,10 @@ body {
 .panes {
   display: grid;
   grid-template-columns: minmax(0, var(--split)) 5px minmax(0, 1fr);
+}
+
+.panes:not(.view-both) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .pane {
