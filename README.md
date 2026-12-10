@@ -76,6 +76,15 @@ git push origin v0.1.1
 
 GitHub Actions(`.github/workflows/release.yml`)가 검증과 빌드를 하고 [Releases](https://github.com/idealful/beeMdEditor/releases)에 설치판을 올린다. [beePortal](https://portal.idealful.duckdns.org)의 다운로드 카드는 항상 최신 버전을 가리키므로 고칠 것이 없다.
 
+빌드가 실패하면 아무것도 공개되지 않는다. [Actions](https://github.com/idealful/beeMdEditor/actions)에서 실패한 단계를 보고 고쳐서 push한 뒤, 태그를 지우고 3번을 다시 한다.
+
+```powershell
+git push origin --delete v0.1.1
+git tag -d v0.1.1
+```
+
+이미 공개된 버전의 태그는 지우지 않는다. 고칠 것이 있으면 버전을 올려서 새로 낸다.
+
 이 PC에서 직접 만들 때:
 
 ```powershell
