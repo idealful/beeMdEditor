@@ -1,0 +1,51 @@
+# v0.1.0 같은 태그를 올리면 설치판을 만들어 GitHub Releases에 공개한다.
+# beePortal이 releases/latest/download/beeMdEditor-setup.exe로 연결하므로 파일 이름을 바꾸지 않는다.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 태그와 앱 버전이 같은지 확인
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::태그는 $TAG인데 tauri.conf.json의 버전은 $version입니다."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@12
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - run: pnpm tauri build
+
+      - name: 공개
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe beeMdEditor-setup.exe
+          gh release create "$TAG" beeMdEditor-setup.exe \
+            --verify-tag --title "beeMdEditor $TAG" --notes-file .github/release-notes.md --generate-notes

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "beeMdEditor",
+  "mainBinaryName": "beeMdEditor",
+  "version": "0.1.0",
+  "identifier": "dev.bee.mdeditor",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "beeMdEditor - 제목 없음",
+        "width": 1200,
+        "height": 800,
+        "browserAcceleratorKeys": false
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost",
+        "img-src": "'self' asset: http://asset.localhost https: http: data:",
+        "style-src": "'self' 'unsafe-inline'"
+      },
+      "dangerousDisableAssetCspModification": [
+        "style-src"
+      ],
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "**/*.[pP][nN][gG]",
+          "**/*.[jJ][pP][gG]",
+          "**/*.[jJ][pP][eE][gG]",
+          "**/*.[gG][iI][fF]",
+          "**/*.[wW][eE][bB][pP]",
+          "**/*.[sS][vV][gG]",
+          "**/*.[bB][mM][pP]",
+          "**/*.[iI][cC][oO]",
+          "**/*.[aA][vV][iI][fF]"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "Markdown",
+        "description": "Markdown 문서",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "languages": [
+          "Korean"
+        ]
+      }
+    }
+  }
+}

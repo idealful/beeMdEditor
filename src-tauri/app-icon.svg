@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- 벌집 칸 + 마크다운의 M과 아래 화살표 -->
+  <path d="M512 56 L912 284 V740 L512 968 L112 740 V284 Z" fill="#f5b82e" stroke="#f5b82e" stroke-width="72" stroke-linejoin="round"/>
+  <g fill="none" stroke="#2b2416" stroke-width="84" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M236 668 V372 L372 540 L508 372 V668"/>
+    <path d="M704 372 V660 M592 556 L704 668 L816 556"/>
+  </g>
+</svg>

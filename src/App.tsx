@@ -1,0 +1,201 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
+import { AboutDialog } from "./AboutDialog";
+import "./App.css";
+import { hasSafeContextMenu } from "./contextMenu";
+import { MarkdownEditor, type EditorHandle } from "./editor/MarkdownEditor";
+import { saveEditorStyle, styleVariables, useEditorStyle } from "./editor/editorStyle";
+import { StyleDialog } from "./editor/StyleDialog";
+import { newWindow } from "./file/fileActions";
+import { dirName } from "./file/paths";
+import { documentStats } from "./file/statusInfo";
+import { tauriDeps } from "./file/tauriDeps";
+import { useDocument } from "./file/useDocument";
+import type { LinkAction } from "./preview/links";
+import { MenuBar } from "./MenuBar";
+import { Preview, type PreviewHandle } from "./preview/Preview";
+import { renderMarkdown } from "./preview/renderMarkdown";
+import { shortcutAction, type AppAction } from "./shortcuts";
+import { StatusBar } from "./StatusBar";
+import { toggleTheme, useIsDark } from "./theme";
+
+const RENDER_DELAY_MS = 100;
+
+export default function App() {
+  const { doc, loadId, session } = useDocument();
+  const baseDir = doc.path === null ? null : dirName(doc.path);
+  const html = useRenderedHtml(doc.text, baseDir);
+  const [cursorOffset, setCursorOffset] = useState(0);
+  const [split, setSplit] = useState(50);
+  const dark = useIsDark();
+  const style = useEditorStyle();
+  const [dialog, setDialog] = useState<"style" | "about" | null>(null);
+
+  const editor = useRef<EditorHandle>(null);
+  const preview = useRef<PreviewHandle>(null);
+  const editorTopLine = useRef(0);
+  /** 사용자가 마지막으로 만진 쪽. 이쪽 스크롤만 반대쪽을 움직여서, 서로 밀고 당기지 않는다. */
+  const scrollSource = useRef<"editor" | "preview">("editor");
+
+  useLayoutEffect(() => {
+    setCursorOffset(0);
+    editorTopLine.current = 0;
+    scrollSource.current = "editor";
+  }, [loadId]);
+
+  // 글을 고쳐 미리보기 높이가 달라져도 편집 중인 위치를 계속 보여준다.
+  useLayoutEffect(() => {
+    // 원본이 짧아 스크롤이 없으면 기준이 없다. 그때는 보던 자리를 그대로 둔다.
+    if (scrollSource.current === "editor" && editor.current?.canScroll()) {
+      preview.current?.scrollToLine(editorTopLine.current);
+    }
+  }, [html]);
+
+  useLayoutEffect(() => editor.current?.remeasure(), [style]);
+
+  const actions: Record<AppAction, () => void> = {
+    newWindow: () => void newWindow(tauriDeps),
+    open: () => void session.open(),
+    save: () => void session.save(),
+    saveAs: () => void session.save({ saveAs: true }),
+    close: () => void getCurrentWindow().close(),
+    find: () => editor.current?.runSearch("find"),
+    replace: () => editor.current?.runSearch("replace"),
+    gotoLine: () => editor.current?.runSearch("gotoLine"),
+    style: () => setDialog("style"),
+    about: () => setDialog("about"),
+  };
+  useAppShortcuts(actions);
+  useSafeContextMenu();
+
+  function followLink(action: LinkAction) {
+    if (action.kind === "external") {
+      openUrl(action.url).catch((error) => tauriDeps.showError(String(error)));
+    } else if (action.kind === "file") {
+      void newWindow(tauriDeps, action.path);
+    }
+  }
+
+  function markScrollSource(source: "editor" | "preview") {
+    const mark = () => {
+      scrollSource.current = source;
+    };
+    return { onWheelCapture: mark, onPointerDownCapture: mark, onKeyDownCapture: mark };
+  }
+
+  function dragDivider(event: PointerEvent<HTMLDivElement>) {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const { left, width } = event.currentTarget.parentElement!.getBoundingClientRect();
+    const percent = ((event.clientX - left) / width) * 100;
+    setSplit(Math.min(80, Math.max(20, percent)));
+  }
+
+  return (
+    <div className="app">
+      <MenuBar
+        dark={dark}
+        onAction={(action) => actions[action]()}
+        onToggleTheme={() => void toggleTheme(dark)}
+      />
+
+      <div className="panes" style={{ "--split": `${split}%` } as CSSProperties}>
+        <section
+          className="pane"
+          aria-label="원본"
+          style={styleVariables(style, dark)}
+          {...markScrollSource("editor")}
+        >
+          <MarkdownEditor
+            key={loadId}
+            ref={editor}
+            initialText={doc.text}
+            onChange={(text) => session.edit(text)}
+            onCursorChange={setCursorOffset}
+            onTopLineChange={(line) => {
+              editorTopLine.current = line;
+              if (scrollSource.current === "editor") preview.current?.scrollToLine(line);
+            }}
+          />
+        </section>
+        <div
+          className="divider"
+          onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+          onPointerMove={dragDivider}
+        />
+        <section className="pane" aria-label="미리보기" {...markScrollSource("preview")}>
+          <Preview
+            ref={preview}
+            html={html}
+            lineCount={documentStats(doc).lines}
+            baseDir={baseDir}
+            onLink={followLink}
+            onTopLineChange={(line) => {
+              if (scrollSource.current === "preview") editor.current?.scrollToLine(line);
+            }}
+          />
+        </section>
+      </div>
+
+      <StatusBar doc={doc} cursorOffset={cursorOffset} />
+
+      {dialog === "style" && (
+        <StyleDialog
+          style={style}
+          dark={dark}
+          onChange={saveEditorStyle}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "about" && <AboutDialog onClose={() => setDialog(null)} />}
+    </div>
+  );
+}
+
+/** 입력이 잠깐 멈추면 미리보기를 다시 그린다. */
+function useRenderedHtml(text: string, baseDir: string | null): string {
+  const [html, setHtml] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setHtml(renderMarkdown(text, { baseDir, toAssetUrl: convertFileSrc })),
+      RENDER_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [text, baseDir]);
+  return html;
+}
+
+function useAppShortcuts(actions: Record<AppAction, () => void>) {
+  useEffect(() => {
+    // 편집기보다 먼저 받으려고 캡처 단계에서 듣는다.
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = shortcutAction(event);
+      if (action === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      // 키를 누르고 있어도 창이나 대화상자가 여러 개 뜨지 않게 한다.
+      const dialogOpen = document.querySelector("dialog[open]") !== null;
+      if (!event.repeat && !dialogOpen) actions[action]();
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  });
+}
+
+function useSafeContextMenu() {
+  useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      if (!hasSafeContextMenu(event.target as Element)) event.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+}
