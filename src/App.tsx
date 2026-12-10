@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -24,7 +25,7 @@ import { useDocument } from "./file/useDocument";
 import type { LinkAction } from "./preview/links";
 import { MenuBar } from "./MenuBar";
 import { Preview, type PreviewHandle } from "./preview/Preview";
-import { renderMarkdown } from "./preview/renderMarkdown";
+import { createRenderer, type Block } from "./preview/renderMarkdown";
 import { shortcutAction, type AppAction } from "./shortcuts";
 import { StatusBar } from "./StatusBar";
 import { toggleTheme, useIsDark } from "./theme";
@@ -35,10 +36,10 @@ const RENDER_DELAY_MS = 100;
 export default function App() {
   const { doc, loadId, session } = useDocument();
   const baseDir = doc.path === null ? null : dirName(doc.path);
-  const html = useRenderedHtml(doc.text, baseDir);
   const [cursorOffset, setCursorOffset] = useState(0);
   const [split, setSplit] = useState(50);
   const [view, setView] = useState(loadViewMode);
+  const [blocks, updatePreview] = usePreviewBlocks(doc.text, baseDir, view !== "editor");
   const dark = useIsDark();
   const style = useEditorStyle();
   const [dialog, setDialog] = useState<"style" | "about" | null>(null);
@@ -63,7 +64,7 @@ export default function App() {
     if (scrollSource.current === "editor" && hasSource) {
       preview.current?.scrollToLine(topLine.current);
     }
-  }, [html]);
+  }, [blocks]);
 
   // 숨겼던 쪽은 스크롤을 따라오지 못했으므로, 다시 보일 때 자리를 맞춘다.
   useLayoutEffect(() => {
@@ -77,6 +78,8 @@ export default function App() {
 
   function changeView(next: ViewMode) {
     saveViewMode(next);
+    // 숨어 있는 동안 밀린 글이 있으면, 옛 글이 잠깐이라도 보이지 않게 함께 그린다.
+    if (next !== "editor") updatePreview();
     setView(next);
   }
 
@@ -169,7 +172,7 @@ export default function App() {
         >
           <Preview
             ref={preview}
-            html={html}
+            blocks={blocks}
             lineCount={documentStats(doc).lines}
             baseDir={baseDir}
             onLink={followLink}
@@ -197,17 +200,23 @@ export default function App() {
   );
 }
 
-/** 입력이 잠깐 멈추면 미리보기를 다시 그린다. */
-function useRenderedHtml(text: string, baseDir: string | null): string {
-  const [html, setHtml] = useState("");
+/** 입력이 잠깐 멈추면 미리보기를 다시 만든다. 미리보기가 숨어 있으면 만들지 않는다. */
+function usePreviewBlocks(text: string, baseDir: string | null, visible: boolean) {
+  const renderer = useMemo(() => createRenderer({ baseDir, toAssetUrl: convertFileSrc }), [baseDir]);
+  const [preview, setPreview] = useState({ text: "", renderer, blocks: [] as Block[] });
+  const upToDate = preview.text === text && preview.renderer === renderer;
+
+  function update() {
+    if (!upToDate) setPreview({ text, renderer, blocks: renderer(text) });
+  }
+
   useEffect(() => {
-    const timer = setTimeout(
-      () => setHtml(renderMarkdown(text, { baseDir, toAssetUrl: convertFileSrc })),
-      RENDER_DELAY_MS,
-    );
+    if (!visible || upToDate) return;
+    const timer = setTimeout(update, RENDER_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [text, baseDir]);
-  return html;
+  }, [text, renderer, visible, upToDate]);
+
+  return [preview.blocks, update] as const;
 }
 
 function useAppShortcuts(actions: Record<AppAction, () => void>) {

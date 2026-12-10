@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import App from "../App";
 
@@ -50,9 +51,12 @@ describe("보기", () => {
   const shown = () => ["원본", "미리보기"].filter((label) => !pane(label).hidden);
   const typed = () => document.querySelector(".cm-content")!;
 
+  const heading = () => document.querySelector(".preview h1")?.textContent;
+
   async function start() {
     render(<App />);
-    await waitFor(() => expect(document.querySelector(".preview h1")).toBeTruthy());
+    await waitFor(() => expect(typed().textContent).toContain("# 제목"));
+    if (!pane("미리보기").hidden) await waitFor(() => expect(heading()).toBe("제목"));
   }
 
   it("단축키로 바꾸고, 편집기는 숨겨도 그대로 남아 있다", async () => {
@@ -88,5 +92,31 @@ describe("보기", () => {
     cleanup();
     await start();
     expect(shown()).toEqual(["원본"]);
+  });
+
+  describe("미리보기가 숨어 있을 때", () => {
+    /** 미리보기가 다시 그려졌을 만큼 기다린다. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+    const write = (text: string) =>
+      act(() => {
+        const view = EditorView.findFromDOM(typed() as HTMLElement)!;
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+      });
+
+    it("글을 고쳐도 미리보기를 만들지 않는다", async () => {
+      await start();
+      press("Digit2");
+      write("# 고침");
+      await act(settle);
+      expect(heading()).toBe("제목");
+    });
+
+    it.each(["Digit1", "Digit3"])("다시 보이면 기다리지 않고 바로 최신 글을 보여준다: %s", async (key) => {
+      await start();
+      press("Digit2");
+      write("# 고침");
+      press(key);
+      expect(heading()).toBe("고침");
+    });
   });
 });
