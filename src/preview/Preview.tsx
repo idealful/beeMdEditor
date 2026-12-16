@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef, type MouseEvent, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type MouseEvent, type Ref } from "react";
 import { classifyLink, type LinkAction } from "./links";
 import { ID_PREFIX, type Block } from "./renderMarkdown";
 import { lineForPreviewTop, previewTopForLine, type Anchor } from "./scrollSync";
@@ -34,6 +34,9 @@ export function Preview({
   const drawn = useRef<Block[]>([]);
   /** 다시 맞추려고 기다리는 화면. 새로 옮기면 지난 것은 취소한다. */
   const settling = useRef(0);
+
+  // 사라진 뒤에 맞추려 하면 요소가 없어서 오류가 난다.
+  useEffect(() => () => cancelAnimationFrame(settling.current), []);
 
   useLayoutEffect(() => {
     replaceChanged(article.current!, drawn.current, blocks);

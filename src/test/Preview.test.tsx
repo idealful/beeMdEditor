@@ -217,6 +217,29 @@ describe("Preview 보이는 부분만 배치", () => {
     vi.restoreAllMocks();
   });
 
+  it("미리보기가 사라지면 다시 맞추려던 예약도 취소한다", () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.set(frames.size + 1, callback);
+      return frames.size;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => frames.delete(id));
+    const nextFrame = () => {
+      const pending = [...frames.values()];
+      frames.clear();
+      pending.forEach((callback) => callback(0));
+    };
+
+    const ref = createRef<PreviewHandle>();
+    const { unmount } = render(preview(newRenderer()("가"), { ref }));
+    const handle = ref.current!;
+    handle.scrollToLine(0);
+    nextFrame();
+    unmount();
+    expect(nextFrame).not.toThrow();
+    vi.restoreAllMocks();
+  });
+
   it("덩어리마다 원본 줄 수를 높이 어림값으로 남긴다", () => {
     render(preview(newRenderer()(`가\n\n${list(3)}`)));
     const [paragraph, items] = document.querySelectorAll<HTMLElement>(".markdown-block");
