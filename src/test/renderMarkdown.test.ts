@@ -52,6 +52,11 @@ describe("줄 번호", () => {
     expect(blocks[2].html).toMatch(/<code[^>]*data-line="0"/);
     expect(blocks[3].html).toMatch(/<hr[^>]*data-line="0"/);
   });
+
+  it("덩어리마다 원본에서 차지하는 줄 수를 알려준다. 뒤의 빈 줄은 세지 않는다", () => {
+    const blocks = createRenderer(opts)("# 제목\n\n- 하나\n- 둘\n\n```ts\nlet a\n```\n\n---\n\n\n");
+    expect(blocks.map((block) => block.lines)).toEqual([1, 2, 3, 1]);
+  });
 });
 
 describe("제목 id", () => {

@@ -32,6 +32,8 @@ export function Preview({
   const article = useRef<HTMLElement>(null);
   /** 지금 article 안에 그려져 있는 덩어리. 자식 요소와 순서가 같다. */
   const drawn = useRef<Block[]>([]);
+  /** 다시 맞추려고 기다리는 화면. 새로 옮기면 지난 것은 취소한다. */
+  const settling = useRef(0);
 
   useLayoutEffect(() => {
     replaceChanged(article.current!, drawn.current, blocks);
@@ -45,7 +47,15 @@ export function Preview({
   useImperativeHandle(ref, () => ({
     scrollToLine(line) {
       const el = container.current!;
-      el.scrollTop = previewTopForLine(line, anchors());
+      const place = () => {
+        el.scrollTop = previewTopForLine(line, anchors());
+      };
+      place();
+      // 화면 밖이던 부분은 어림한 높이로 있다가, 화면에 들어온 뒤 화면에서야 실제 높이로 배치된다.
+      cancelAnimationFrame(settling.current);
+      settling.current = requestAnimationFrame(() => {
+        settling.current = requestAnimationFrame(place);
+      });
     },
     focus() {
       container.current!.focus({ preventScroll: true });
@@ -96,9 +106,11 @@ function replaceChanged(article: HTMLElement, before: Block[], after: Block[]) {
   for (const element of old) element.remove();
 
   const changed = document.createDocumentFragment();
-  for (const { html } of after.slice(head, after.length - tail)) {
+  for (const { lines, html } of after.slice(head, after.length - tail)) {
     const element = document.createElement("div");
     element.className = "markdown-block";
+    // 화면 밖에 있는 동안은 이 줄 수로 높이를 어림한다. preview.css 참고
+    element.style.setProperty("--lines", String(lines));
     element.innerHTML = html;
     changed.append(element);
   }
@@ -111,14 +123,24 @@ function collectAnchors(
   blocks: Block[],
   lineCount: number,
 ): Anchor[] {
-  const origin = container.getBoundingClientRect().top - container.scrollTop;
+  const view = container.getBoundingClientRect();
+  const origin = view.top - container.scrollTop;
+  // 이 범위 밖의 요소는 배치를 건너뛰고 있을 수 있다. 그 안쪽 위치를 물으면 그 자리에서 배치하느라
+  // 긴 문서에서는 앱이 멈춘다. 바깥 위치는 어림한 높이로 이미 정해져 있어서 물어도 된다.
+  const near = { top: view.top - container.clientHeight, bottom: view.bottom + container.clientHeight };
   const anchors: Anchor[] = [{ line: 0, top: 0 }];
-  [...article.children].forEach((element, i) => {
-    for (const el of element.querySelectorAll<HTMLElement>("[data-line]")) {
-      anchors.push({
-        line: blocks[i].line + Number(el.dataset.line),
-        top: el.getBoundingClientRect().top - origin,
-      });
+  [...article.children].forEach((wrapper, i) => {
+    for (const element of wrapper.children) {
+      const rect = element.getBoundingClientRect();
+      const inside = rect.bottom >= near.top && rect.top <= near.bottom;
+      const targets = inside ? [element, ...element.querySelectorAll("[data-line]")] : [element];
+      for (const el of targets as HTMLElement[]) {
+        if (el.dataset.line === undefined) continue;
+        anchors.push({
+          line: blocks[i].line + Number(el.dataset.line),
+          top: (el === element ? rect : el.getBoundingClientRect()).top - origin,
+        });
+      }
     }
   });
   anchors.push({ line: lineCount, top: container.scrollHeight });

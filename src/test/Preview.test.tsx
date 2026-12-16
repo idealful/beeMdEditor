@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { type ComponentProps } from "react";
+import { createRef, type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Preview } from "../preview/Preview";
+import { Preview, type PreviewHandle } from "../preview/Preview";
 import { createRenderer, type Block } from "../preview/renderMarkdown";
 
 afterEach(cleanup);
@@ -126,5 +126,101 @@ describe("Preview 고쳐 그리기", () => {
     top(screen.getByText("나"), 0);
     fireEvent.scroll(view);
     expect(onTopLineChange).toHaveBeenLastCalledWith(6);
+  });
+});
+
+describe("Preview 보이는 부분만 배치", () => {
+  /**
+   * jsdom에는 배치가 없어서 위치를 직접 정한다. 문서 기준 높이를 주면 스크롤에 따라 화면 위치가 바뀐다.
+   * 실제 앱에서 화면 밖 요소의 안쪽 위치를 재면 그 요소를 그때그때 배치해야 해서 앱이 멈춘다.
+   */
+  function layout(view: HTMLElement, height: number) {
+    let scrollTop = 0;
+    Object.defineProperty(view, "scrollTop", {
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    Object.defineProperty(view, "clientHeight", { value: height });
+    Object.defineProperty(view, "scrollHeight", { value: 100_000 });
+    view.getBoundingClientRect = () => ({ top: 0, bottom: height }) as DOMRect;
+    const measured = new Set<Element>();
+    const place = (element: Element, top: number, height = 20) => {
+      element.getBoundingClientRect = () => {
+        measured.add(element);
+        return { top: top - scrollTop, bottom: top + height - scrollTop } as DOMRect;
+      };
+      return (next: number) => (top = next);
+    };
+    return { place, measured };
+  }
+
+  const list = (count: number) =>
+    Array.from({ length: count }, (_, i) => `- 항목${i}`).join("\n");
+
+  it("화면에서 먼 덩어리는 바깥 위치만 재고 안쪽은 재지 않는다", () => {
+    const onTopLineChange = vi.fn();
+    render(preview(newRenderer()(`가\n\n${list(3)}`), { onTopLineChange, lineCount: 5 }));
+    const view = document.querySelector<HTMLElement>(".preview")!;
+    const { place, measured } = layout(view, 500);
+    place(screen.getByText("가"), 0);
+    place(document.querySelector("ul")!, 10_000, 60);
+    const items = [...document.querySelectorAll("li")];
+    items.forEach((item, i) => place(item, 10_000 + i * 20));
+
+    fireEvent.scroll(view);
+    expect(onTopLineChange).toHaveBeenCalled();
+    expect(measured.has(document.querySelector("ul")!)).toBe(true);
+    expect(items.filter((item) => measured.has(item))).toEqual([]);
+  });
+
+  it("화면 근처의 덩어리는 안쪽 줄까지 재서 맞춘다", () => {
+    const onTopLineChange = vi.fn();
+    render(preview(newRenderer()(`가\n\n${list(3)}`), { onTopLineChange, lineCount: 5 }));
+    const view = document.querySelector<HTMLElement>(".preview")!;
+    const { place } = layout(view, 500);
+    place(screen.getByText("가"), 0);
+    place(document.querySelector("ul")!, 10_000, 60);
+    document.querySelectorAll("li").forEach((item, i) => place(item, 10_000 + i * 20));
+
+    view.scrollTop = 10_030;
+    fireEvent.scroll(view);
+    // 둘째 항목(3번 줄)과 셋째 항목(4번 줄) 사이의 가운데
+    expect(onTopLineChange).toHaveBeenLastCalledWith(3.5);
+  });
+
+  it("먼 곳으로 옮긴 뒤 실제 높이로 배치되면 다음 화면에서 다시 맞춘다", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const nextFrame = () => frames.splice(0).forEach((callback) => callback(0));
+
+    const ref = createRef<PreviewHandle>();
+    render(preview(newRenderer()("가\n\n나\n\n다"), { ref, lineCount: 5 }));
+    const view = document.querySelector<HTMLElement>(".preview")!;
+    const { place } = layout(view, 500);
+    place(screen.getByText("가"), 0);
+    place(screen.getByText("나"), 100);
+    const moveLast = place(screen.getByText("다"), 200);
+
+    ref.current!.scrollToLine(4);
+    expect(view.scrollTop).toBe(200);
+
+    // 화면에 들어온 "나"가 어림값보다 커서 "다"가 밀려났다.
+    moveLast(300);
+    nextFrame();
+    nextFrame();
+    expect(view.scrollTop).toBe(300);
+    vi.restoreAllMocks();
+  });
+
+  it("덩어리마다 원본 줄 수를 높이 어림값으로 남긴다", () => {
+    render(preview(newRenderer()(`가\n\n${list(3)}`)));
+    const [paragraph, items] = document.querySelectorAll<HTMLElement>(".markdown-block");
+    expect(paragraph.style.getPropertyValue("--lines")).toBe("1");
+    expect(items.style.getPropertyValue("--lines")).toBe("3");
   });
 });

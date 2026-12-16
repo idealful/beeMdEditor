@@ -23,6 +23,8 @@ const md = createMarkdownIt();
 export interface Block {
   /** 원본의 몇 번째 줄에서 시작하는지(0부터). 안쪽 요소의 data-line은 여기서부터 센다. */
   line: number;
+  /** 원본에서 차지하는 줄 수. 뒤에 붙은 빈 줄은 세지 않는다. 화면 밖에 있을 때 높이를 어림하는 데 쓴다. */
+  lines: number;
   /** 정화된 HTML. 문서 안의 스크립트는 남지 않는다. */
   html: string;
 }
@@ -47,7 +49,7 @@ export function createRenderer(options: RenderOptions): (source: string) => Bloc
     // 이번에 쓴 것만 남긴다. 안 그러면 고칠 때마다 계속 쌓인다.
     sanitized = new Map(blocks.map(({ html }) => [html, sanitized.get(html)!]));
     return blocks
-      .map(({ line, html }) => ({ line, html: sanitized.get(html)! }))
+      .map((block) => ({ ...block, html: sanitized.get(block.html)! }))
       .filter((block) => block.html.trim() !== "");
   };
 }
@@ -102,16 +104,21 @@ function splitBlocks(tokens: Token[], env: Env): Block[] {
     for (const token of unit) group.push(token);
     if (!canSplitAfter[i] && i < units.length - 1) return;
     const line = group[0].map![0];
+    let end = line;
     for (const token of group) {
+      // 목록은 뒤따르는 빈 줄까지 제 범위로 잡아서, 끝은 안쪽 내용으로 정한다.
+      if (token.map !== null && !LIST_TYPES.has(token.type)) end = Math.max(end, token.map[1]);
       if (token.map !== null && token.nesting >= 0 && token.type !== "inline") {
         token.attrSet("data-line", String(token.map[0] - line));
       }
     }
-    blocks.push({ line, html: md.renderer.render(group, md.options, env) });
+    blocks.push({ line, lines: end - line, html: md.renderer.render(group, md.options, env) });
     group = [];
   });
   return blocks;
 }
+
+const LIST_TYPES = new Set(["bullet_list_open", "ordered_list_open", "list_item_open"]);
 
 function splitTopLevel(tokens: Token[]): Token[][] {
   const units: Token[][] = [];
