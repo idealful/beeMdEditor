@@ -1,6 +1,6 @@
 [package]
 name = "bee-md-editor"
-version = "0.2.2"
+version = "0.0.1"
 description = "가벼운 마크다운 에디터"
 authors = []
 license = "MIT"
@@ -23,6 +23,8 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 tauri-plugin-dialog = "2"
+
+[target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
     "Wdk_System_SystemServices",
     "Win32_Foundation",
@@ -33,6 +35,9 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+serde_json = "1"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { IS_ANDROID } from "./platform";
 import type { AppAction } from "./shortcuts";
 import type { ViewMode } from "./viewMode";
 
@@ -19,11 +20,11 @@ const MENUS: { label: string; letter: string; items: MenuItem[] }[] = [
     label: "파일",
     letter: "F",
     items: [
-      { action: "newWindow", label: "새 창", shortcut: "Ctrl+N" },
+      { action: "newWindow", label: IS_ANDROID ? "새 문서" : "새 창", shortcut: "Ctrl+N" },
       { action: "open", label: "열기...", shortcut: "Ctrl+O" },
       { action: "save", label: "저장", shortcut: "Ctrl+S", startsGroup: true },
       { action: "saveAs", label: "다른 이름으로 저장...", shortcut: "Ctrl+Shift+S" },
-      { action: "close", label: "창 닫기", shortcut: "Ctrl+W", startsGroup: true },
+      { action: "close", label: IS_ANDROID ? "끝내기" : "창 닫기", shortcut: "Ctrl+W", startsGroup: true },
     ],
   },
   {
@@ -42,19 +43,25 @@ const MENUS: { label: string; letter: string; items: MenuItem[] }[] = [
 interface MenuBarProps {
   dark: boolean;
   view: ViewMode;
+  /** 문서 이름. 제목줄이 없는 Android에서만 보여준다. */
+  title: string;
   onAction: (action: AppAction) => void;
   onToggleTheme: () => void;
 }
 
-export function MenuBar({ dark, view, onAction, onToggleTheme }: MenuBarProps) {
+export function MenuBar({ dark, view, title, onAction, onToggleTheme }: MenuBarProps) {
   return (
     // 메뉴를 눌러도 편집기 포커스를 빼앗지 않는다.
     <nav className="menu-bar" onMouseDown={(event) => event.preventDefault()}>
       <Menus view={view} onAction={onAction} />
-      <button type="button" className="theme-toggle" onClick={onToggleTheme}>
-        <span aria-hidden="true">{dark ? "☀" : "☾"}</span>
-        {dark ? "라이트 모드" : "다크 모드"}
-      </button>
+      {IS_ANDROID ? (
+        <span className="document-title">{title}</span>
+      ) : (
+        <button type="button" className="theme-toggle" onClick={onToggleTheme}>
+          <span aria-hidden="true">{dark ? "☀" : "☾"}</span>
+          {dark ? "라이트 모드" : "다크 모드"}
+        </button>
+      )}
     </nav>
   );
 }
@@ -192,11 +199,18 @@ function Menus({ view, onAction }: Pick<MenuBarProps, "view" | "onAction">) {
                 if (isOpen) close();
                 else activate({ index, open: true, byKeyboard: false });
               }}
-              onPointerEnter={() => {
+              onPointerEnter={(event) => {
+                // 손가락은 누르는 순간에 이것이 먼저 온다. 여기서 열면 뒤따라오는 click이 도로 닫는다.
+                if (event.pointerType === "touch") return;
                 if (active?.open && !isOpen) setActive({ index, open: true, byKeyboard: false });
               }}
             >
-              {label}(<u>{letter}</u>)
+              {label}
+              {!IS_ANDROID && (
+                <>
+                  (<u>{letter}</u>)
+                </>
+              )}
             </button>
             {isOpen && (
               <MenuList
@@ -234,7 +248,7 @@ function MenuList(props: {
           onClick={() => props.onPick(action)}
         >
           <span>{label}</span>
-          {shortcut && <kbd>{shortcut}</kbd>}
+          {shortcut && !IS_ANDROID && <kbd>{shortcut}</kbd>}
         </button>
       ))}
     </div>

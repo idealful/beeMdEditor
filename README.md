@@ -1,8 +1,10 @@
 # beeMdEditor
 
-Windows용 가벼운 마크다운 에디터. 왼쪽에서 쓰고 오른쪽에서 바로 본다.
+Windows와 Android용 가벼운 마크다운 에디터. 왼쪽에서 쓰고 오른쪽에서 바로 본다.
 
-**[설치 파일 내려받기](https://github.com/idealful/beeMdEditor/releases/latest/download/beeMdEditor-setup.exe)** (Windows 10/11 64비트)
+**[설치 파일 내려받기](https://github.com/idealful/beeMdEditor/releases/latest/download/beeMdEditor-setup.zip)** (Windows 10/11 64비트, 압축을 풀고 설치 파일 실행)
+
+**[Android APK 내려받기](https://github.com/idealful/beeMdEditor/releases/latest/download/beeMdEditor-android.apk)** (Android 7.0 이상, 64비트 ARM)
 
 코드 서명을 하지 않아서 처음 실행하면 SmartScreen 경고가 뜰 수 있다. `추가 정보` → `실행`을 누르면 된다.
 
@@ -26,6 +28,16 @@ Windows용 가벼운 마크다운 에디터. 왼쪽에서 쓰고 오른쪽에서
 - 저장하다 실패해도 원본은 그대로 남는다.
 
 UTF-8 문서만 연다. CP949처럼 다른 인코딩은 글자가 깨진 채 저장되지 않도록 열기를 거부한다.
+
+## Android에서 다른 점
+
+- 창이 하나다. `새 창` 대신 `새 문서`가 있고, 문서 안의 `.md` 링크는 열지 않는다.
+- 처음에는 에디터만 보인다. `에디터 & 미리보기`는 세로로 들면 위아래로 나뉜다.
+- 쓰던 글을 앱 안에 임시로 보관한다. 다른 앱을 쓰는 동안 폰이 이 앱을 꺼도 다시 열면 되살아난다. 약 5MB를 넘는 글은 보관하지 못한다.
+- 파일 앱에서 `.md`나 `.txt`를 이 앱으로 열 수 있다. 그렇게 연 파일은 읽기 전용일 수 있고, 그때는 `다른 이름으로 저장`을 쓴다.
+- 고른 파일만 열 수 있어서, 문서 옆에 있는 이미지(상대 경로)는 미리보기에 나오지 않는다.
+- 라이트/다크는 폰 설정을 따른다. 글꼴은 고를 수 없다.
+- 저장할 때 바로 덮어쓴다. Windows처럼 임시 파일에 쓴 뒤 바꿔치기하지 못한다.
 
 ## 단축키
 
@@ -65,7 +77,35 @@ pnpm typecheck
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
+## Android 개발
+
+Android 프로젝트(`src-tauri/gen/android`)는 저장소에 없다. Android Studio(SDK, NDK)를 설치하고 만든다.
+
+```powershell
+rustup target add aarch64-linux-android
+pnpm tauri android init
+node scripts/android-setup.mjs
+pnpm tauri android dev
+```
+
+| 위치 | 역할 |
+|---|---|
+| `android/DocumentPlugin.kt` | 파일 고르기와 열기 |
+| `android/MainActivity.kt` | 상태 표시줄과 키보드에 가리지 않게 화면 줄이기 |
+| `src-tauri/src/android.rs` | 화면이 부르는 명령. Windows는 `desktop.rs` |
+| `src-tauri/tauri.android.conf.json` | `이 앱으로 열기`에 나올 파일 종류 |
+
+`android/`를 고치면 `node scripts/android-setup.mjs`를 다시 실행한다.
+
 ## 배포
+
+처음 한 번만 Android 서명 키를 만들어 GitHub에 등록한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\android-key.ps1
+```
+
+사용자 폴더의 `beeMdEditor-key`를 꼭 백업한다. 키를 잃어버리면 이미 깔린 앱을 업데이트할 수 없다. 저장소에는 넣지 않는다.
 
 새 버전을 낼 때:
 
@@ -78,7 +118,7 @@ git tag v0.1.1
 git push origin v0.1.1
 ```
 
-GitHub Actions(`.github/workflows/release.yml`)가 검증과 빌드를 하고 [Releases](https://github.com/idealful/beeMdEditor/releases)에 설치판을 올린다. [beePortal](https://portal.idealful.duckdns.org)의 다운로드 카드는 항상 최신 버전을 가리키므로 고칠 것이 없다.
+GitHub Actions(`.github/workflows/release.yml`)가 검증과 빌드를 하고 [Releases](https://github.com/idealful/beeMdEditor/releases)에 Windows 설치판과 Android APK를 올린다. 버전은 올리기만 한다. 낮추면 Android 업데이트가 막힌다. APK만 시험할 때는 Actions의 `android`를 직접 실행한다. [beePortal](https://portal.idealful.duckdns.org)의 다운로드 카드는 항상 최신 버전을 가리키므로 고칠 것이 없다.
 
 빌드가 실패하면 아무것도 공개되지 않는다. [Actions](https://github.com/idealful/beeMdEditor/actions)에서 실패한 단계를 보고 고쳐서 push한 뒤, 태그를 지우고 3번을 다시 한다.
 
@@ -98,7 +138,7 @@ pnpm tauri build
 | 결과물 | 위치 |
 |---|---|
 | 설치 없이 실행 | `src-tauri/target/release/beeMdEditor.exe` |
-| 설치판(`.md` 연결 프로그램 등록 포함) | `src-tauri/target/release/bundle/nsis/beeMdEditor_<버전>_x64-setup.exe` |
+| 설치판(`.md` 연결 프로그램 등록 포함) | `src-tauri/target/release/bundle/nsis/솜키의 마크다운 에디터_<버전>_x64-setup.exe` |
 
 아이콘은 `src-tauri/app-icon.svg`를 고친 뒤 `pnpm tauri icon src-tauri/app-icon.svg`로 다시 만든다.
 

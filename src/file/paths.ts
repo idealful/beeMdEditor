@@ -1,10 +1,16 @@
-/** Windows 경로를 다루는 순수 함수들. */
+/** 파일 경로를 다루는 순수 함수들. Windows 경로와 Android의 파일 주소(content://...#이름)를 받는다. */
+
+const isContentUri = (path: string) => path.startsWith("content://");
 
 export function fileName(path: string): string {
+  // Android의 주소에는 이름이 없어서 DocumentPlugin.kt가 # 뒤에 붙여 준다.
+  if (isContentUri(path)) return decodePercent(path.slice(path.indexOf("#") + 1));
   return path.slice(lastSeparator(path) + 1);
 }
 
-export function dirName(path: string): string {
+/** 문서가 있는 폴더. Android는 고른 파일만 보여주고 옆의 파일은 못 보게 해서 null이다. */
+export function dirName(path: string): string | null {
+  if (isContentUri(path)) return null;
   const dir = path.slice(0, lastSeparator(path));
   return /^[a-z]:$/i.test(dir) ? `${dir}\\` : dir;
 }

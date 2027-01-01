@@ -1,12 +1,14 @@
 //! UTF-8 텍스트 파일 읽기/쓰기. BOM은 떼어내되, 있었는지를 기억한다.
 
+use std::hash::{DefaultHasher, Hasher};
+#[cfg(windows)]
 use std::{
     fs::{self, File},
-    hash::{DefaultHasher, Hasher},
     io::{self, Write},
     path::{Path, PathBuf},
 };
 
+#[cfg(windows)]
 use ::windows::{
     Win32::Storage::FileSystem::{
         REPLACEFILE_IGNORE_ACL_ERRORS, REPLACEFILE_IGNORE_MERGE_ERRORS, ReplaceFileW,
@@ -24,12 +26,14 @@ pub struct TextFile {
     pub version: String,
 }
 
+#[cfg(windows)]
 pub fn read(path: &Path) -> Result<TextFile, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("파일을 열 수 없습니다.\n{e}"))?;
     decode(&bytes)
 }
 
 /// 쓴 내용의 지문을 돌려준다.
+#[cfg(windows)]
 pub fn write(path: &Path, text: &str, bom: bool) -> Result<String, String> {
     let bytes = encode(text, bom);
     replace_contents(path, &bytes).map_err(|e| format!("파일을 저장할 수 없습니다.\n{e}"))?;
@@ -37,18 +41,20 @@ pub fn write(path: &Path, text: &str, bom: bool) -> Result<String, String> {
 }
 
 /// 파일이 없거나 읽을 수 없으면 None
+#[cfg(windows)]
 pub fn version(path: &Path) -> Option<String> {
     fs::read(path).ok().map(|bytes| fingerprint(&bytes))
 }
 
 /// 수정 시각은 NAS처럼 시계가 다른 곳에서 믿을 수 없어서 내용으로 비교한다.
-fn fingerprint(bytes: &[u8]) -> String {
+pub fn fingerprint(bytes: &[u8]) -> String {
     let mut hasher = DefaultHasher::new();
     hasher.write(bytes);
     format!("{:016x}", hasher.finish())
 }
 
 /// 옆에 임시 파일로 다 쓴 뒤 바꿔치기한다. 쓰다가 실패해도(디스크 가득 참, 연결 끊김) 원본은 그대로다.
+#[cfg(windows)]
 fn replace_contents(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // 바로가기 링크(심볼릭 링크)면 링크가 아니라 진짜 파일을 바꾼다.
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
@@ -89,19 +95,21 @@ fn replace_contents(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file = File::create(path)?;
     file.write_all(bytes)?;
     file.sync_all()
 }
 
+#[cfg(windows)]
 fn temp_path(target: &Path) -> PathBuf {
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     target.with_file_name(format!(".{name}.{}.tmp", std::process::id()))
 }
 
 /// 깨진 글자로 열면 저장할 때 원본이 망가지므로, UTF-8이 아니면 거부한다.
-fn decode(bytes: &[u8]) -> Result<TextFile, String> {
+pub fn decode(bytes: &[u8]) -> Result<TextFile, String> {
     let (body, bom) = match bytes.strip_prefix(BOM) {
         Some(rest) => (rest, true),
         None => (bytes, false),
@@ -119,12 +127,12 @@ fn decode(bytes: &[u8]) -> Result<TextFile, String> {
     }
 }
 
-fn encode(text: &str, bom: bool) -> Vec<u8> {
+pub fn encode(text: &str, bom: bool) -> Vec<u8> {
     let prefix = if bom { BOM } else { &[] };
     [prefix, text.as_bytes()].concat()
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

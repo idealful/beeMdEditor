@@ -36,8 +36,13 @@ export function isDirty(doc: DocumentState): boolean {
 }
 
 export function windowTitle(doc: DocumentState): string {
+  return `beeMdEditor - ${documentTitle(doc)}`;
+}
+
+/** 파일 이름. 저장 안 한 글이 있으면 ●가 붙는다. */
+export function documentTitle(doc: DocumentState): string {
   const name = doc.path === null ? "제목 없음" : fileName(doc.path);
-  return `beeMdEditor - ${name}${isDirty(doc) ? " ●" : ""}`;
+  return `${name}${isDirty(doc) ? " ●" : ""}`;
 }
 
 export function textForDisk(doc: DocumentState): string {

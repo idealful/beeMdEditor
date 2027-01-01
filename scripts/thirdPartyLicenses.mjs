@@ -3,14 +3,22 @@
 import { execSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import process from "node:process";
 
 const MODULE_ID = "virtual:third-party-licenses";
 const RESOLVED_ID = `\0${MODULE_ID}`;
+
+/** tauri build가 알려주는 대상. 대상마다 들어가는 오픈소스가 다르다. */
+const IS_ANDROID = process.env.TAURI_ENV_PLATFORM === "android";
+const RUST_TARGET = IS_ANDROID ? "aarch64-linux-android" : "x86_64-pc-windows-msvc";
 
 /** 패키지에 라이선스 파일이 없어서 공식 저장소의 원문을 따로 넣어 둔 것 */
 const SAVED_TEXTS = {
   "webview2-com": "webview2-com.txt",
   "webview2-com-sys": "webview2-com.txt",
+  ndk: "ndk.txt",
+  "ndk-context": "ndk.txt",
+  "ndk-sys": "ndk.txt",
 };
 
 export function thirdPartyLicenses() {
@@ -23,7 +31,7 @@ export function thirdPartyLicenses() {
 }
 
 export function collectNotices() {
-  return buildNotices([...npmPackages(), ...cratePackages(), webviewLoader(), rustLibrary()]);
+  return buildNotices([...npmPackages(), ...cratePackages(), ...platformLibraries(), rustLibrary()]);
 }
 
 /** @returns {{ packages: { name: string, version: string, license: string, url: string, text: number }[], texts: string[] }} */
@@ -91,7 +99,7 @@ function npmPackages() {
 function cratePackages() {
   const metadata = JSON.parse(
     run(
-      "cargo metadata --format-version 1 --locked --manifest-path src-tauri/Cargo.toml --filter-platform x86_64-pc-windows-msvc",
+      `cargo metadata --format-version 1 --locked --manifest-path src-tauri/Cargo.toml --filter-platform ${RUST_TARGET}`,
     ),
   );
   const crates = linkedCrates(metadata).map((crate) => ({
@@ -120,6 +128,23 @@ function borrowText({ license }, repository, crates) {
       (other.repository === repository || license === "MPL-2.0"),
   );
   return lender?.text ?? "";
+}
+
+/** npm이나 크레이트가 아닌 방법으로 들어가는 것 */
+function platformLibraries() {
+  return IS_ANDROID ? androidLibraries() : [webviewLoader()];
+}
+
+/** Gradle이 APK에 넣는 것. 버전은 Tauri가 정하고 바뀔 수 있어서 적지 않는다. */
+function androidLibraries() {
+  const text = readSaved("apache-2.0.txt");
+  return [
+    ["AndroidX", "https://github.com/androidx/androidx"],
+    ["Jackson", "https://github.com/FasterXML/jackson"],
+    ["Kotlin Standard Library", "https://github.com/JetBrains/kotlin"],
+    ["kotlinx.coroutines", "https://github.com/Kotlin/kotlinx.coroutines"],
+    ["Material Components for Android", "https://github.com/material-components/material-components-android"],
+  ].map(([name, url]) => ({ name, version: "", license: "Apache-2.0", url, text }));
 }
 
 /** webview2-com-sys 안에 들어 있는 Microsoft의 정적 라이브러리 */

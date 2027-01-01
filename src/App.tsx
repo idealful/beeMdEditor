@@ -17,13 +17,16 @@ import { hasSafeContextMenu } from "./contextMenu";
 import { MarkdownEditor, type EditorHandle, type SearchKind } from "./editor/MarkdownEditor";
 import { saveEditorStyle, styleVariables, useEditorStyle } from "./editor/editorStyle";
 import { StyleDialog } from "./editor/StyleDialog";
+import { documentTitle } from "./file/documentState";
 import { newWindow } from "./file/fileActions";
 import { dirName } from "./file/paths";
 import { documentStats } from "./file/statusInfo";
 import { tauriDeps } from "./file/tauriDeps";
+import { leaveApp } from "./file/useAndroidDocument";
 import { useDocument } from "./file/useDocument";
 import type { LinkAction } from "./preview/links";
 import { MenuBar } from "./MenuBar";
+import { IS_ANDROID } from "./platform";
 import { Preview, type PreviewHandle } from "./preview/Preview";
 import { createRenderer, type Block } from "./preview/renderMarkdown";
 import { shortcutAction, type AppAction } from "./shortcuts";
@@ -90,11 +93,11 @@ export default function App() {
   }
 
   const actions: Record<AppAction, () => void> = {
-    newWindow: () => void newWindow(tauriDeps),
+    newWindow: () => void (IS_ANDROID ? session.create() : newWindow(tauriDeps)),
     open: () => void session.open(),
     save: () => void session.save(),
     saveAs: () => void session.save({ saveAs: true }),
-    close: () => void getCurrentWindow().close(),
+    close: () => void (IS_ANDROID ? leaveApp(session) : getCurrentWindow().close()),
     find: () => runSearch("find"),
     replace: () => runSearch("replace"),
     gotoLine: () => runSearch("gotoLine"),
@@ -124,8 +127,12 @@ export default function App() {
 
   function dragDivider(event: PointerEvent<HTMLDivElement>) {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    const { left, width } = event.currentTarget.parentElement!.getBoundingClientRect();
-    const percent = ((event.clientX - left) / width) * 100;
+    const { left, top, width, height } = event.currentTarget.parentElement!.getBoundingClientRect();
+    // 폰에서는 위아래로 나뉘어 경계선이 가로로 눕는다.
+    const { offsetWidth, offsetHeight } = event.currentTarget;
+    const ratio =
+      offsetWidth > offsetHeight ? (event.clientY - top) / height : (event.clientX - left) / width;
+    const percent = ratio * 100;
     setSplit(Math.min(80, Math.max(20, percent)));
   }
 
@@ -134,6 +141,7 @@ export default function App() {
       <MenuBar
         dark={dark}
         view={view}
+        title={documentTitle(doc)}
         onAction={(action) => actions[action]()}
         onToggleTheme={() => void toggleTheme(dark)}
       />

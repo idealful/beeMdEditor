@@ -9,7 +9,7 @@ function setup(dark = false) {
   const onToggleTheme = vi.fn();
   render(
     <>
-      <MenuBar dark={dark} view="editor" onAction={onAction} onToggleTheme={onToggleTheme} />
+      <MenuBar dark={dark} view="editor" title="a.md" onAction={onAction} onToggleTheme={onToggleTheme} />
       <textarea aria-label="편집기" />
     </>,
   );

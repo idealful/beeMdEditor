@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { message, open, save } from "@tauri-apps/plugin-dialog";
+import { IS_ANDROID } from "../platform";
 import type { FileDeps } from "./fileActions";
+import { fileName } from "./paths";
 
 const filters = [
   { name: "Markdown", extensions: ["md", "markdown"] },
@@ -10,8 +12,13 @@ const filters = [
 const APP_NAME = "beeMdEditor";
 
 export const tauriDeps: FileDeps = {
-  pickOpenPath: () => open({ multiple: false, directory: false, filters }),
-  pickSavePath: (defaultPath) => save({ defaultPath, filters }),
+  // Android에서 dialog 플러그인으로 고른 파일은 읽기만 될 수 있어서 직접 만든 것을 쓴다. DocumentPlugin.kt 참고
+  pickOpenPath: () =>
+    IS_ANDROID ? invoke("pick_open_path") : open({ multiple: false, directory: false, filters }),
+  pickSavePath: (defaultPath) =>
+    IS_ANDROID
+      ? invoke("pick_save_path", { name: fileName(defaultPath) })
+      : save({ defaultPath, filters }),
   readText: (path) => invoke("read_text_file", { path }),
   writeText: (path, contents, bom) => invoke("write_text_file", { path, contents, bom }),
   readVersion: (path) => invoke("file_version", { path }),

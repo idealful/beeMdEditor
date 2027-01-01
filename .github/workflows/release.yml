@@ -1,5 +1,9 @@
-# v0.1.0 같은 태그를 올리면 설치판을 만들어 GitHub Releases에 공개한다.
-# beePortal이 releases/latest/download/beeMdEditor-setup.exe로 연결하므로 파일 이름을 바꾸지 않는다.
+# v0.1.0 같은 태그를 올리면 Windows 설치판과 Android APK를 만들어 GitHub Releases에 공개한다.
+# 둘 중 하나라도 실패하면 아무것도 공개하지 않는다.
+#
+# GitHub가 첨부 파일 이름의 한글을 바꿔버리므로 올리는 이름은 영문이다.
+# Windows는 한글 이름의 설치 파일을 zip에 담는다. APK는 폰에서 바로 눌러 설치하도록 담지 않는다.
+# beePortal이 releases/latest/download/beeMdEditor-setup.zip으로 연결하므로 올리는 이름을 바꾸지 않는다.
 name: release
 
 on:
@@ -7,7 +11,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -42,10 +46,36 @@ jobs:
 
       - run: pnpm tauri build
 
+      # -mcu=on: 한글 파일 이름을 UTF-8로 저장해 압축을 풀 때 깨지지 않게 한다.
+      - run: 7z a -tzip -mcu=on beeMdEditor-setup.zip ./src-tauri/target/release/bundle/nsis/*-setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: beeMdEditor-setup.zip
+          if-no-files-found: error
+
+  android:
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
+  publish:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
       - name: 공개
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp src-tauri/target/release/bundle/nsis/*-setup.exe beeMdEditor-setup.exe
-          gh release create "$TAG" beeMdEditor-setup.exe \
-            --verify-tag --title "beeMdEditor $TAG" --notes-file .github/release-notes.md --generate-notes
+          mv out/*.apk beeMdEditor-android.apk
+          # --latest: 예전 0.2.x 릴리스보다 버전 숫자가 낮아도 releases/latest가 새 릴리스를 가리키게 한다.
+          gh release create "$TAG" out/beeMdEditor-setup.zip beeMdEditor-android.apk \
+            --verify-tag --latest --title "beeMdEditor $TAG" --notes-file .github/release-notes.md --generate-notes

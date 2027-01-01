@@ -31,6 +31,18 @@ export class DocumentSession {
     });
   }
 
+  /** 이 창을 빈 문서로 바꾼다. */
+  create(): Promise<void> {
+    return this.enqueue(async () => {
+      if (await this.leave()) this.set(newDocument(), true);
+    });
+  }
+
+  /** 앱이 꺼지기 전에 쓰던 문서를 되살린다. */
+  restore(doc: DocumentState): void {
+    this.set(doc, true);
+  }
+
   save(opts?: { saveAs?: boolean }): Promise<void> {
     return this.enqueue(async () => {
       await this.saveNow(opts);

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useId, useState } from "react";
 import { Dialog } from "../Dialog";
+import { IS_ANDROID } from "../platform";
 import { DEFAULT_STYLE, FONT_SIZES, type EditorStyle, type StyleColors } from "./editorStyle";
 
 /** name은 CSS에 쓰는 이름, label은 Windows가 보여주는 이름(예: Malgun Gothic / 맑은 고딕) */
@@ -47,7 +48,7 @@ export function StyleDialog({ style, dark, onChange, onClose }: StyleDialogProps
               value={style.font ?? ""}
               onChange={(event) => onChange({ ...style, font: event.target.value || null })}
             >
-              <option value="">기본 (D2Coding / Consolas)</option>
+              <option value="">{IS_ANDROID ? "기본" : "기본 (D2Coding / Consolas)"}</option>
               {fonts.map(({ name, label }) => (
                 <option key={name} value={name}>
                   {label}
@@ -85,7 +86,9 @@ export function StyleDialog({ style, dark, onChange, onClose }: StyleDialogProps
           </div>
         </fieldset>
       </div>
-      <p className="dialog-note">왼쪽 편집기에 바로 적용됩니다. 미리보기는 바뀌지 않습니다.</p>
+      <p className="dialog-note">
+        {IS_ANDROID ? "편집기" : "왼쪽 편집기"}에 바로 적용됩니다. 미리보기는 바뀌지 않습니다.
+      </p>
       <footer>
         <button type="button" onClick={() => onChange(DEFAULT_STYLE)}>
           기본값으로
@@ -134,6 +137,7 @@ function CheckField(props: {
 function useInstalledFonts(current: string | null): Font[] {
   const [fonts, setFonts] = useState<Font[]>([]);
   useEffect(() => {
+    if (IS_ANDROID) return; // 폰의 글꼴 목록은 받을 방법이 없다.
     invoke<Font[]>("list_fonts").then(setFonts, () => {
       // 목록을 못 받아도 기본 글꼴과 나머지 설정은 쓸 수 있다.
     });

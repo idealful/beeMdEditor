@@ -384,3 +384,74 @@ body {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Android: 손가락으로 누를 크기와 좁은 화면 ---------- */
+
+.document-title {
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-platform="android"] .menu-bar {
+  align-items: center;
+  font-size: 15px;
+}
+
+[data-platform="android"] .menu-bar button {
+  padding: 11px 10px;
+}
+
+[data-platform="android"] .menu-list button {
+  padding: 12px 24px;
+}
+
+[data-platform="android"] .menus {
+  flex: none;
+}
+
+/* 오른쪽으로 붙이면 넘친 왼쪽은 밀어도 볼 수 없다. */
+[data-platform="android"] .status-bar {
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-platform="android"] .panes {
+  grid-template-columns: minmax(0, var(--split)) 14px minmax(0, 1fr);
+}
+
+[data-platform="android"] .panes:not(.view-both) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-platform="android"] .dialog {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+}
+
+/* 세로로 든 폰은 좌우로 나누면 너무 좁아서 위아래로 나눈다. */
+@media (max-width: 600px) {
+  [data-platform="android"] .panes.view-both {
+    grid-template-rows: minmax(0, var(--split)) 14px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-platform="android"] .divider {
+    border-block: 1px solid var(--border);
+    border-inline: 0;
+    cursor: row-resize;
+  }
+
+  [data-platform="android"] .style-dialog {
+    margin: auto;
+  }
+
+  [data-platform="android"] .style-groups {
+    flex-direction: column;
+  }
+}

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "beeMdEditor",
+  "productName": "솜키의 마크다운 에디터",
   "mainBinaryName": "beeMdEditor",
-  "version": "0.2.2",
+  "version": "0.0.1",
   "identifier": "dev.bee.mdeditor",
   "build": {
     "beforeDevCommand": "pnpm dev",

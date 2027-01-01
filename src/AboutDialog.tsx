@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog";
 import { LicensesDialog } from "./LicensesDialog";
 import { LinkButton } from "./LinkButton";
+import { IS_ANDROID } from "./platform";
 
 const APP_NAME = "beeMdEditor";
 const EMAIL = "idealful@gmail.com";
@@ -28,7 +29,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     ["커밋", __BUILD__.commit],
     ["빌드 날짜", __BUILD__.date],
     ["Tauri", info?.tauri ?? ""],
-    ["WebView2", info?.webview ?? ""],
+    [IS_ANDROID ? "WebView" : "WebView2", info?.webview ?? ""],
     ["OS", info?.os ?? ""],
   ];
   const copy = async () => {
